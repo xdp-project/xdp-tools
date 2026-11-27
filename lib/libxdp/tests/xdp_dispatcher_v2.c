@@ -16,8 +16,10 @@ __attribute__ ((noinline))
 int prog0(struct xdp_md *ctx) {
         volatile int ret = XDP_DISPATCHER_RETVAL;
 
+        volatile int aborted = XDP_ABORTED;
+
         if (!ctx)
-          return XDP_ABORTED;
+          return aborted;
         return ret;
 }
 __attribute__ ((noinline))
