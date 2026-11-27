@@ -36,48 +36,50 @@ static __always_inline int xdp_fwd_flags(struct xdp_md *ctx, __u32 flags)
 	struct hdr_cursor nh = { .pos = data };
 	struct bpf_fib_lookup fib_params;
 	int rc, eth_type, ip_type;
-	struct ipv6hdr *ip6h;
+	union {
+		struct iphdr *iph;
+		struct ipv6hdr *ip6h;
+	} ip;
 	struct ethhdr *eth;
-	struct iphdr *iph;
 
 	__builtin_memset(&fib_params, 0, sizeof(fib_params));
 
 	eth_type = parse_ethhdr(&nh, data_end, &eth);
 	if (eth_type == bpf_htons(ETH_P_IP)) {
-		ip_type = parse_iphdr(&nh, data_end, &iph);
+		ip_type = parse_iphdr(&nh, data_end, &ip.iph);
 		if (ip_type < 0)
 			return XDP_PASS;
 
-		if (iph->ttl <= 1)
+		if (ip.iph->ttl <= 1)
 			return XDP_PASS;
 
 		fib_params.family	= AF_INET;
-		fib_params.tos		= iph->tos;
+		fib_params.tos		= ip.iph->tos;
 		fib_params.l4_protocol	= ip_type;
 		fib_params.sport	= 0;
 		fib_params.dport	= 0;
-		fib_params.tot_len	= bpf_ntohs(iph->tot_len);
-		fib_params.ipv4_src	= iph->saddr;
-		fib_params.ipv4_dst	= iph->daddr;
+		fib_params.tot_len	= bpf_ntohs(ip.iph->tot_len);
+		fib_params.ipv4_src	= ip.iph->saddr;
+		fib_params.ipv4_dst	= ip.iph->daddr;
 	} else if (eth_type == bpf_htons(ETH_P_IPV6)) {
 		struct in6_addr *src = (struct in6_addr *) fib_params.ipv6_src;
 		struct in6_addr *dst = (struct in6_addr *) fib_params.ipv6_dst;
 
-		ip_type = parse_ip6hdr(&nh, data_end, &ip6h);
+		ip_type = parse_ip6hdr(&nh, data_end, &ip.ip6h);
 		if (ip_type < 0)
 			return XDP_PASS;
 
-		if (ip6h->hop_limit <= 1)
+		if (ip.ip6h->hop_limit <= 1)
 			return XDP_PASS;
 
 		fib_params.family	= AF_INET6;
-		fib_params.flowinfo	= *(__be32 *)ip6h & IPV6_FLOWINFO_MASK;
+		fib_params.flowinfo	= *(__be32 *)ip.ip6h & IPV6_FLOWINFO_MASK;
 		fib_params.l4_protocol	= ip_type;
 		fib_params.sport	= 0;
 		fib_params.dport	= 0;
-		fib_params.tot_len	= bpf_ntohs(ip6h->payload_len);
-		*src			= ip6h->saddr;
-		*dst			= ip6h->daddr;
+		fib_params.tot_len	= bpf_ntohs(ip.ip6h->payload_len);
+		*src			= ip.ip6h->saddr;
+		*dst			= ip.ip6h->daddr;
 	} else {
 		return XDP_PASS;
 	}
@@ -114,9 +116,9 @@ static __always_inline int xdp_fwd_flags(struct xdp_md *ctx, __u32 flags)
 			return XDP_PASS;
 
 		if (eth_type == bpf_htons(ETH_P_IP))
-			ip_decrease_ttl(iph);
+			ip_decrease_ttl(ip.iph);
 		else if (eth_type == bpf_htons(ETH_P_IPV6))
-			ip6h->hop_limit--;
+			ip.ip6h->hop_limit--;
 
 		__builtin_memcpy(eth->h_dest, fib_params.dmac, ETH_ALEN);
 		__builtin_memcpy(eth->h_source, fib_params.smac, ETH_ALEN);
