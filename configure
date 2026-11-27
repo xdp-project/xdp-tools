@@ -59,10 +59,12 @@ check_toolchain()
     local compiler
     local c23_err
 
+    [ -z "$CLANG" ] || echo "*** WARNING: CLANG is deprecated, use BPF_CC instead"
+
     : ${PKG_CONFIG:=pkg-config}
     : ${CC=cc}
     : ${OBJCOPY=objcopy}
-    : ${CLANG=clang}
+    : ${BPF_CC=${CLANG:-clang}}
     : ${M4=m4}
     : ${EMACS=emacs}
     : ${BPFTOOL=bpftool}
@@ -71,9 +73,9 @@ check_toolchain()
     : ${BPF_SKIP_STD_INCLUDE:=0}
     : ${ARCH_NAME=}
 
-    CLANG=$(find_tool clang "$CLANG")
+    BPF_CC=$(find_tool clang "$BPF_CC")
 
-    for TOOL in $PKG_CONFIG $CC $OBJCOPY $CLANG $M4 $READELF; do
+    for TOOL in $PKG_CONFIG $CC $OBJCOPY $BPF_CC $M4 $READELF; do
         if [ ! $(command -v ${TOOL} 2>/dev/null) ]; then
             echo "*** ERROR: Cannot find tool ${TOOL}" ;
             exit 1;
@@ -87,7 +89,7 @@ int main(void) {
     return c23_bool == false;
 }
 EOF
-    for compiler in "$CC" "$CLANG"; do
+    for compiler in "$CC" "$BPF_CC"; do
         c23_err=$($compiler -std=gnu2x -fsyntax-only "$TMPDIR/c23test.c" 2>&1)
         if [ "$?" -ne "0" ]; then
             echo "*** ERROR: Compiler '$compiler' does not support C23 boolean keywords"
@@ -98,15 +100,15 @@ EOF
 
     ARCH_NAME=$($CC -print-multiarch 2>/dev/null)
 
-    clang_version=$($CLANG --version | sed -nE 's/.*clang version ([[:digit:]]+).*/\1/p')
+    clang_version=$($BPF_CC --version | sed -nE 's/.*clang version ([[:digit:]]+).*/\1/p')
     if [ "$?" -ne "0" ]; then
-        echo "*** ERROR: Couldn't execute '$CLANG --version'"
+        echo "*** ERROR: Couldn't execute '$BPF_CC --version'"
         exit 1
     fi
 
-    echo "Found clang binary '$CLANG' with version $clang_version (from '$($CLANG --version | head -n 1)')"
+    echo "Found clang binary '$BPF_CC' with version $clang_version (from '$($BPF_CC --version | head -n 1)')"
     if [ "$clang_version" -lt "11" ]; then
-        echo "*** ERROR: Need LLVM version 11+, '$CLANG' is version $clang_version"
+        echo "*** ERROR: Need LLVM version 11+, '$BPF_CC' is version $clang_version"
         [ -n "$RELAXED_LLVM_VERSION" ] || exit 1
     fi
 
@@ -151,7 +153,7 @@ EOF
     echo "PKG_CONFIG:=${PKG_CONFIG}" >>$CONFIG
     echo "CC:=${CC}" >>$CONFIG
     echo "OBJCOPY:=${OBJCOPY}" >>$CONFIG
-    echo "CLANG:=${CLANG}" >>$CONFIG
+    echo "BPF_CC:=${BPF_CC}" >>$CONFIG
     echo "M4:=${M4}" >>$CONFIG
     echo "EMACS:=${EMACS}" >>$CONFIG
     echo "ARCH_INCLUDES:=$ARCH_INCLUDES" >> $CONFIG
@@ -467,7 +469,7 @@ endif
 
 ifeq (\$(VERBOSE), 0)
     QUIET_CC       = @echo '    CC       '\$@;
-    QUIET_CLANG    = @echo '    CLANG    '\$@;
+    QUIET_BPF_CC   = @echo '    BPF_CC   '\$@;
     QUIET_LINK     = @echo '    LINK     '\$@;
     QUIET_INSTALL  = @echo '    INSTALL  '\$@;
     QUIET_M4       = @echo '    M4       '\$@;
