@@ -52,7 +52,8 @@ static struct bpf_object *open_bpf_obj(const char *filename,
 			pr_debug(
 				"Couldn't load the eBPF program (libbpf said 'no such file').\n"
 				"Maybe the program was compiled with a too old "
-				"version of LLVM (need v9.0+)?\n");
+				"version of clang/LLVM (need v11+) "
+				"or GCC (need v15+)?\n");
 		return ERR_PTR(err);
 	}
 
