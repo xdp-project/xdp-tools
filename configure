@@ -113,6 +113,9 @@ EOF
     fi
 
     bpf_cflags="-target $BPF_TARGET"
+    if [ "$BPF_SKIP_STD_INCLUDE" = 1 ]; then
+        bpf_cflags="$bpf_cflags -nostdlibinc"
+    fi
 
     if ! command -v $EMACS >/dev/null 2>&1; then
         EMACS=""
@@ -160,7 +163,6 @@ EOF
     echo "M4:=${M4}" >>$CONFIG
     echo "EMACS:=${EMACS}" >>$CONFIG
     echo "ARCH_INCLUDES:=$ARCH_INCLUDES" >> $CONFIG
-    echo "BPF_SKIP_STD_INCLUDE:=$BPF_SKIP_STD_INCLUDE" >> $CONFIG
     echo "READELF:=${READELF}" >> $CONFIG
     echo "BPFTOOL:=${BPFTOOL}" >> $CONFIG
     [ -n "$BPFTOOL" ] && echo "HAVE_FEATURES+=BPFTOOL" >>"$CONFIG"
