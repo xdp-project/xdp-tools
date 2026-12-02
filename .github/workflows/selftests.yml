@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 jobs:
-  selftest:
+  selftest-clang:
     permissions:
       contents: read
       pull-requests: write
@@ -60,6 +60,70 @@ jobs:
           echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-$LLVM_VERSION main" | sudo tee -a /etc/apt/sources.list
           sudo apt-get -qq update
           sudo apt-get -qq -y install clang-$LLVM_VERSION lld-$LLVM_VERSION llvm-$LLVM_VERSION
+      - name: Compile
+        run: make
+      - name: Prepare test tools
+        run: .github/scripts/prepare_test_tools.sh
+      - name: Prepare test kernel
+        run: .github/scripts/prepare_test_kernel.sh
+      - name: Run tests
+        run: .github/scripts/run_tests_in_vm.sh
+
+  selftest-gcc:
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        KERNEL_VERSION:
+          - "7.3.7-300.fc45"
+          - "6.18.16-200.fc43"
+          - "6.12.15-200.fc41"
+          - "6.6.14-200.fc39"
+          - "6.1.18-200.fc37"
+          - "5.6.19-300.fc32"
+        GCC_VERSION:
+          - 15
+          - 16
+      fail-fast: false
+
+    env:
+      KERNEL_VERSION: ${{ matrix.KERNEL_VERSION }}
+      GCC_TAG: ${{ matrix.GCC_VERSION == 15 && 'gcc-15-20260807-binutils-with-gold-2.47.50-8e6c4f526a6' || 'gcc-16-20261128-binutils-with-gold-2.47.50-1b102621dc5' }}
+      GCC_SHA256: ${{ matrix.GCC_VERSION == 15 && 'aabb088403a330627a22d54cc6996af9747c4b3ab0d4bc28d7e7c063434eef66' || 'a3ebee82872fde8565d6d0dfcfeaa49585d9e49960e5b2624db8f93980bf13e7' }}
+      BPF_CC: ${{ github.workspace }}/gcc-bpf/bin/bpf-unknown-none-gcc
+      DID_UNSHARE: ${{ startsWith(matrix.KERNEL_VERSION, '5.6') && 1 || 0 }}
+
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Prepare packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install zstd binutils-dev elfutils libpcap-dev libelf-dev libbpf-dev linux-tools-common gcc-multilib pkg-config wireshark tshark bpfcc-tools python3 python3-pip python3-setuptools qemu-system-x86 rpm2cpio libdw-dev libdwarf-dev libcap-ng-dev socat virtme-ng ndisc6 arping bpftool
+      - name: Cache GCC BPF toolchain
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/${{ env.GCC_TAG }}.tar.zst
+          key: gcc-bpf-${{ env.GCC_TAG }}-${{ env.GCC_SHA256 }}
+      - name: Download GCC BPF toolchain
+        run: |
+          tarball=$GCC_TAG.tar.zst
+          if ! echo "$GCC_SHA256  $tarball" | sha256sum -c - >/dev/null 2>&1; then
+              curl -fsSL -o "$tarball.part" \
+                  "https://github.com/theihor/gcc-bpf/releases/download/$GCC_TAG/$tarball"
+              echo "$GCC_SHA256  $tarball.part" | sha256sum -c -
+              mv "$tarball.part" "$tarball"
+          fi
+          tar -I zstd -xf "$tarball"
+      - name: Check GCC detection
+        run: |
+          "$BPF_CC" --version
+          ./configure
+          grep -q '^HAVE_FEATURES+=BPFTOOL' config.mk
       - name: Compile
         run: make
       - name: Prepare test tools
