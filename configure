@@ -20,7 +20,6 @@ check_opts()
     echo "PRODUCTION:=${PRODUCTION}" >>$CONFIG
     echo "DYNAMIC_LIBXDP:=${DYNAMIC_LIBXDP}" >>$CONFIG
     echo "MAX_DISPATCHER_ACTIONS:=${MAX_DISPATCHER_ACTIONS}" >>$CONFIG
-    echo "BPF_TARGET:=${BPF_TARGET}" >>$CONFIG
 }
 
 find_tool()
@@ -56,6 +55,7 @@ check_toolchain()
     local emacs_version
     local clang_version
     local bpftool_version
+    local bpf_cflags
     local compiler
     local c23_err
 
@@ -112,6 +112,8 @@ EOF
         [ -n "$RELAXED_LLVM_VERSION" ] || exit 1
     fi
 
+    bpf_cflags="-target $BPF_TARGET"
+
     if ! command -v $EMACS >/dev/null 2>&1; then
         EMACS=""
     else
@@ -154,6 +156,7 @@ EOF
     echo "CC:=${CC}" >>$CONFIG
     echo "OBJCOPY:=${OBJCOPY}" >>$CONFIG
     echo "BPF_CC:=${BPF_CC}" >>$CONFIG
+    echo "BPF_CFLAGS+=${bpf_cflags}" >>$CONFIG
     echo "M4:=${M4}" >>$CONFIG
     echo "EMACS:=${EMACS}" >>$CONFIG
     echo "ARCH_INCLUDES:=$ARCH_INCLUDES" >> $CONFIG

@@ -123,7 +123,7 @@ $(ALL_EXEC_TARGETS): %: %.c  $(OBJECT_LIBBPF) $(OBJECT_LIBXDP) $(LIBMK) $(LIB_OB
 	 $< $(USER_EXTRA_C) $(LDLIBS)
 
 $(XDP_OBJ): %.o: %.c $(KERN_USER_H) $(EXTRA_DEPS) $(BPF_HEADERS) $(LIBMK)
-	$(QUIET_BPF_CC)$(BPF_CC) -target $(BPF_TARGET) $(BPF_CFLAGS) -O2 -c -g -o $@ $<
+	$(QUIET_BPF_CC)$(BPF_CC) $(BPF_CFLAGS) -O2 -c -g -o $@ $<
 
 $(BPF_SKEL_H): %.skel.h: %.bpf.o
 	$(QUIET_GEN)$(BPFTOOL) gen skeleton $< name $(notdir ${@:.skel.h=}) > $@
