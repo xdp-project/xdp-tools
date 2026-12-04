@@ -464,8 +464,8 @@ include everything needed for libxdp to function since RHEL 8.5.
 
 Finally, XDP programs loaded using the multiprog facility must include type
 information (using the BPF Type Format, BTF). To get this, compile the programs
-with a recent version of Clang/LLVM (version 10+), and enable debug information
-when compiling (using the =-g= option).
+with a recent version of Clang/LLVM (version 11+) or GCC (version 15+), and
+enable debug information when compiling (using the =-g= option).
 
 * BUGS
 Please report any bugs on Github: https://github.com/xdp-project/xdp-tools/issues

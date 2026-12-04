@@ -28,6 +28,10 @@ static volatile const struct xdp_dispatcher_config conf = {};
 /* The volatile return value prevents the compiler from assuming it knows the
  * return value and optimising based on that.
  *
+ * XDP_ABORTED is returned through a volatile variable as well: without it,
+ * GCC 15 returns a copy of ctx, which is NULL on that path, and the verifier
+ * rejects a context pointer as a return value.
+ *
  * The function includes a no-op xdp_adjust_tail() call before returning, to
  * make sure the verifier doesn't disallow freplace with programs that
  * invalidate the packet data pointer.
@@ -37,8 +41,10 @@ forloop(`i', `0', NUM_PROGS,
 int format(`prog%d', i)(struct xdp_md *ctx) {
         volatile int ret = XDP_DISPATCHER_RETVAL;
 
+        volatile int aborted = XDP_ABORTED;
+
         if (!ctx)
-          return XDP_ABORTED;
+          return aborted;
 
         bpf_xdp_adjust_tail(ctx, 0);
         return ret;
@@ -49,8 +55,10 @@ __attribute__ ((__noinline__))
 int compat_test(struct xdp_md *ctx) {
         volatile int ret = XDP_DISPATCHER_RETVAL;
 
+        volatile int aborted = XDP_ABORTED;
+
         if (!ctx)
-          return XDP_ABORTED;
+          return aborted;
         return ret;
 }
 

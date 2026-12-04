@@ -18,7 +18,7 @@ clean:
 BPF_CFLAGS += -I$(HEADER_DIR) $(ARCH_INCLUDES)
 
 $(UTIL_BPF_OBJS): %.o: %.c $(KERN_USER_H) $(BPF_HEADERS) $(LIBMK)
-	$(QUIET_CLANG)$(CLANG) -target $(BPF_TARGET) $(BPF_CFLAGS) -O2 -c -g -o $@ $<
+	$(QUIET_BPF_CC)$(BPF_CC) $(BPF_CFLAGS) -O2 -c -g -o $@ $<
 
 $(UTIL_SKEL_H): %.skel.h: %.bpf.o
 	$(QUIET_GEN)$(BPFTOOL) gen skeleton $< name ${@:.skel.h=} > $@

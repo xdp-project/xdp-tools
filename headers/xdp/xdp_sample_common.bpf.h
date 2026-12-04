@@ -248,7 +248,7 @@ SEC("tp_btf/xdp_devmap_xmit")
 int BPF_PROG(tp_xdp_devmap_xmit_multi, const struct net_device *from_dev,
 	     const struct net_device *to_dev, int sent, int drops, int err)
 {
-	struct datarec empty = {};
+	static const struct datarec empty = {};
 	struct datarec *rec;
 	int idx_in, idx_out;
 	__u64 idx;

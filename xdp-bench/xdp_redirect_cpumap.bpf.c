@@ -478,7 +478,7 @@ __u32 get_ipv4_hash_ip_pair(struct xdp_md *ctx, __u64 nh_off)
 		return 0;
 
 	cpu_hash = iph->saddr + iph->daddr;
-	cpu_hash = SuperFastHash((char *)&cpu_hash, 4, INITVAL + iph->protocol);
+	cpu_hash = SuperFastHash32(cpu_hash, INITVAL + iph->protocol);
 
 	return cpu_hash;
 }
@@ -498,7 +498,7 @@ __u32 get_ipv6_hash_ip_pair(struct xdp_md *ctx, __u64 nh_off)
 	cpu_hash += ip6h->saddr.in6_u.u6_addr32[1] + ip6h->daddr.in6_u.u6_addr32[1];
 	cpu_hash += ip6h->saddr.in6_u.u6_addr32[2] + ip6h->daddr.in6_u.u6_addr32[2];
 	cpu_hash += ip6h->saddr.in6_u.u6_addr32[3] + ip6h->daddr.in6_u.u6_addr32[3];
-	cpu_hash = SuperFastHash((char *)&cpu_hash, 4, INITVAL + ip6h->nexthdr);
+	cpu_hash = SuperFastHash32(cpu_hash, INITVAL + ip6h->nexthdr);
 
 	return cpu_hash;
 }

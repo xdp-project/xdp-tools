@@ -2,7 +2,6 @@ CFLAGS ?= -O2 -g
 BPF_CFLAGS ?= -Wall -Wno-unused-value -Wno-pointer-sign \
 	      -Wno-compare-distinct-pointer-types \
 	      -Wno-visibility -Werror -fno-stack-protector
-BPF_TARGET ?= bpf
 
 HAVE_FEATURES :=
 
@@ -47,9 +46,6 @@ CFLAGS += -std=gnu2x -Wextra -Werror $(DEFINES) $(ARCH_INCLUDES)
 BPF_CFLAGS += -std=gnu2x $(DEFINES) $(filter -ffile-prefix-map=%,$(CFLAGS)) \
 	-I$(HEADER_DIR) \
 	$(subst -I,-isystem ,$(filter-out -I$(HEADER_DIR) -I$(LIB_DIR)/util,$(filter -I%,$(CFLAGS))))
-ifeq ($(BPF_SKIP_STD_INCLUDE),1)
-BPF_CFLAGS += -nostdlibinc
-endif
 
 CONFIGMK := $(LIB_DIR)/../config.mk
 LIBMK := Makefile $(CONFIGMK) $(LIB_DIR)/defines.mk $(LIB_DIR)/common.mk $(LIB_DIR)/../version.mk

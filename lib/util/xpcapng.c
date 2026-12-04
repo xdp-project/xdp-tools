@@ -18,9 +18,35 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <sys/uio.h>
-
 #include "xpcapng.h"
+
+/*****************************************************************************
+ * Write helper
+ *
+ * write() is allowed to perform a short write.
+ * Retry until the whole buffer has been written.
+ *****************************************************************************/
+static ssize_t write_full(int fd, const void *buf, size_t len)
+{
+	const char *ptr = buf;
+	size_t      done = 0;
+
+	while (done < len) {
+		ssize_t rc = write(fd, ptr + done, len - done);
+
+		if (rc < 0) {
+			if (errno == EINTR)
+				continue;
+			return rc;
+		}
+		if (rc == 0) {
+			errno = EIO;
+			return -1;
+		}
+		done += rc;
+	}
+	return done;
+}
 
 /*****************************************************************************
  * Simple roundup() macro
@@ -265,7 +291,7 @@ static bool pcapng_write_shb(struct xpcapng_dumper *pd, const char *comment,
 	memcpy(opt, &shb->shb_block_length, sizeof(shb->shb_block_length));
 
 	/* Write the SHB, and free its memory. */
-	rc = write(pd->pd_fd, shb, shb_length);
+	rc = write_full(pd->pd_fd, shb, shb_length);
 	free(shb);
 
 	if ((size_t)rc != shb_length)
@@ -362,7 +388,7 @@ static bool pcapng_write_idb(struct xpcapng_dumper *pd, const char *name,
 	memcpy(opt, &idb->idb_block_length, sizeof(idb->idb_block_length));
 
 	/* Write the IDB, and free it's memory. */
-	rc = write(pd->pd_fd, idb, idb_length);
+	rc = write_full(pd->pd_fd, idb, idb_length);
 	free(idb);
 
 	if ((size_t)rc != idb_length)
@@ -379,14 +405,15 @@ static bool pcapng_write_epb(struct xpcapng_dumper *pd, uint32_t ifid,
 			     uint32_t caplen, uint64_t timestamp,
 			     struct xpcapng_epb_options_s *epb_options)
 {
-	int                                  i = 0;
 	int                                  rc;
 	size_t                               pad_length;
 	size_t                               com_length = 0;
+	size_t                               options_length;
 	size_t                               epb_length;
 	struct pcapng_enhanced_packet_block  epb;
 	struct pcapng_option                *opt;
-	struct iovec                         iov[7];
+	uint8_t                             *buf;
+	uint8_t                             *p;
 	static uint8_t                       pad[4] = {0, 0, 0, 0};
 	uint8_t                              options[8 + 12 + 12 + 8 + 16 + 4 + 4];
 					     /* PCAPNG_OPT_EPB_FLAGS[8] +
@@ -411,31 +438,29 @@ static bool pcapng_write_epb(struct xpcapng_dumper *pd, uint32_t ifid,
 	/* First calculate the total length of the EPB. */
 	pad_length = roundup(caplen, sizeof(uint32_t)) - caplen;
 
-	epb_length = sizeof(epb);
-	epb_length += caplen + pad_length;
+	options_length = pcapng_get_option_length(0) + sizeof(uint32_t);
 
 	if (epb_options->flags)
-		epb_length += pcapng_get_option_length(sizeof(uint32_t));
+		options_length += pcapng_get_option_length(sizeof(uint32_t));
 
 	if (epb_options->dropcount)
-		epb_length += pcapng_get_option_length(sizeof(uint64_t));
+		options_length += pcapng_get_option_length(sizeof(uint64_t));
 
 	if (epb_options->packetid)
-		epb_length += pcapng_get_option_length(sizeof(uint64_t));
+		options_length += pcapng_get_option_length(sizeof(uint64_t));
 
 	if (epb_options->queue)
-		epb_length += pcapng_get_option_length(sizeof(uint32_t));
+		options_length += pcapng_get_option_length(sizeof(uint32_t));
 
 	if (epb_options->xdp_verdict)
-		epb_length += pcapng_get_option_length(sizeof(verdict));
+		options_length += pcapng_get_option_length(sizeof(verdict));
+
+	epb_length = sizeof(epb) + caplen + pad_length + options_length;
 
 	if (epb_options->comment) {
 		com_length = strlen(epb_options->comment);
 		epb_length += pcapng_get_option_length(com_length);
 	}
-
-	epb_length += pcapng_get_option_length(0);
-	epb_length += sizeof(uint32_t);
 
 	/* Fill in the EPB. */
 	epb.epb_block_type = PCAPNG_ENHANCED_PACKET_BLOCK;
@@ -479,53 +504,56 @@ static bool pcapng_write_epb(struct xpcapng_dumper *pd, uint32_t ifid,
 	opt = pcapng_add_option(opt, PCAPNG_OPT_END, 0, NULL);
 	memcpy(opt, &epb.epb_block_length, sizeof(epb.epb_block_length));
 
-	/* Write the EPB in parts, including the options, this looks not as
-	 * straightforward as pcapng_write_idb() but here we would like to
-	 * avoid as many memcopy's as possible.
+	/* Build the whole EPB in one buffer and write it with write(). The
+	 * packet data may point into a perf ring buffer, which is mapped as
+	 * VM_PFNMAP and cannot be pinned. Filesystems such as 9p pin the
+	 * iovecs of a writev(), so passing the packet data as an iovec fails
+	 * with EFAULT. One buffer goes through copy_from_user() instead.
 	 */
-
-	/* Add base EPB structure. */
-	iov[i].iov_base = &epb;
-	iov[i++].iov_len = sizeof(epb);
-
-	/* Add Packet Data. */
-	iov[i].iov_base = (void *)pkt;
-	iov[i++].iov_len = caplen;
-
-	/* Add Packet Data padding if needed. */
-	if (pad_length > 0) {
-		iov[i].iov_base = pad;
-		iov[i++].iov_len = pad_length;
+	buf = malloc(epb_length);
+	if (buf == NULL) {
+		errno = ENOMEM;
+		return false;
 	}
 
-	/* Add comment if supplied */
+	p = buf;
+
+	memcpy(p, &epb, sizeof(epb));
+	p += sizeof(epb);
+
+	if (caplen) {
+		memcpy(p, pkt, caplen);
+		p += caplen;
+	}
+
+	if (pad_length) {
+		memcpy(p, pad, pad_length);
+		p += pad_length;
+	}
+
 	if (epb_options->comment) {
-		uint16_t opt[2] = {PCAPNG_OPT_COMMENT, com_length};
-		size_t   opt_pad = roundup(com_length,
+		uint16_t com_opt[2] = {PCAPNG_OPT_COMMENT, com_length};
+		size_t   com_pad = roundup(com_length,
 					   sizeof(uint32_t)) - com_length;
-		/* Add option header. */
-		iov[i].iov_base = opt;
-		iov[i++].iov_len = sizeof(opt);
 
-		/* Add actual comment string. */
-		iov[i].iov_base = (void *)epb_options->comment;
-		iov[i++].iov_len = com_length;
+		memcpy(p, com_opt, sizeof(com_opt));
+		p += sizeof(com_opt);
 
-		/* Add padding to uint32_t if needed. */
-		if (opt_pad) {
-			iov[i].iov_base = pad;
-			iov[i++].iov_len = opt_pad;
+		memcpy(p, epb_options->comment, com_length);
+		p += com_length;
+
+		if (com_pad) {
+			memcpy(p, pad, com_pad);
+			p += com_pad;
 		}
 	}
 
-	/* Write other options and final EPB size. */
-	iov[i].iov_base = options;
-	iov[i++].iov_len = 8 + (epb_options->flags ? 8 : 0) +
-		(epb_options->dropcount ? 12 : 0) +
-		(epb_options->packetid ? 12 : 0) +
-		(epb_options->queue ? 8 : 0) +
-		(epb_options->xdp_verdict ? 16 : 0);
-	rc = writev(pd->pd_fd, iov, i);
+	memcpy(p, options, options_length);
+	p += options_length;
+
+	rc = write_full(pd->pd_fd, buf, epb_length);
+	free(buf);
+
 	if ((size_t)rc != epb_length)
 		return false;
 
@@ -586,7 +614,7 @@ void xpcapng_dump_close(struct xpcapng_dumper *pd)
 	if (pd == NULL)
 		return;
 
-	if (pd->pd_fd < 0 && pd->pd_fd != STDOUT_FILENO)
+	if (pd->pd_fd >= 0 && pd->pd_fd != STDOUT_FILENO)
 		close(pd->pd_fd);
 
 	free(pd);

@@ -1,4 +1,4 @@
-.TH "libxdp" "3" "January 15, 2026" "v1.6.3" "libxdp - library for loading XDP programs" "" "" 
+.TH "libxdp" "3" "December  2, 2026" "v1.6.3" "libxdp - library for loading XDP programs" "" "" 
 .SH "NAME"
 libxdp \- library for attaching XDP programs and using AF_XDP sockets
 .SH "SYNOPSIS"
@@ -483,8 +483,8 @@ include everything needed for libxdp to function since RHEL 8.5.
 .PP
 Finally, XDP programs loaded using the multiprog facility must include type
 information (using the BPF Type Format, BTF). To get this, compile the programs
-with a recent version of Clang/LLVM (version 10+), and enable debug information
-when compiling (using the \fI\-g\fP option).
+with a recent version of Clang/LLVM (version 11+) or GCC (version 15+), and
+enable debug information when compiling (using the \fI\-g\fP option).
 .SH "BUGS"
 .PP
 Please report any bugs on Github: \fIhttps://github.com/xdp-project/xdp-tools/issues\fP
