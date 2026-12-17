@@ -22,6 +22,19 @@ static long (*bpf_xdp_store_bytes)(struct xdp_md *xdp_md, __u32 offset, void *bu
 #endif
 
 const volatile int ifindex_out;
+const volatile unsigned char src_mac[ETH_ALEN];
+const volatile unsigned char dst_mac[ETH_ALEN];
+const volatile bool rewrite_dst_mac;
+
+static __always_inline void rewrite_macs(struct ethhdr *eth)
+{
+	if (rewrite_dst_mac)
+		__builtin_memcpy(eth->h_dest, (const char *)dst_mac, ETH_ALEN);
+	else
+		__builtin_memcpy(eth->h_dest, eth->h_source, ETH_ALEN);
+
+	__builtin_memcpy(eth->h_source, (const char *)src_mac, ETH_ALEN);
+}
 
 SEC("xdp")
 int xdp_redirect_prog(struct xdp_md *ctx)
@@ -42,7 +55,7 @@ int xdp_redirect_prog(struct xdp_md *ctx)
 		return XDP_PASS;
 	NO_TEAR_INC(rec->processed);
 
-	swap_src_dst_mac(data);
+	rewrite_macs(eth);
 	return bpf_redirect(ifindex_out, 0);
 }
 
@@ -63,7 +76,7 @@ int xdp_redirect_load_bytes_prog(struct xdp_md *ctx)
 		return XDP_PASS;
 	NO_TEAR_INC(rec->processed);
 
-	swap_src_dst_mac(&eth);
+	rewrite_macs(&eth);
 
 	err = bpf_xdp_store_bytes(ctx, offset, &eth, sizeof(eth));
 	if (err)

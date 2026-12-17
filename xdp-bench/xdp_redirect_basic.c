@@ -40,6 +40,7 @@ int do_redirect_basic(const void *cfg, __unused const char *pin_root_path)
 	DECLARE_LIBBPF_OPTS(xdp_program_opts, opts);
 	struct bpf_program *prog = NULL;
 	struct xdp_redirect_basic *skel;
+	struct mac_addr src_mac = opt->src_mac;
 	char str[2 * IF_NAMESIZE + 1];
 	int ret = EXIT_FAIL_OPTION;
 
@@ -60,6 +61,22 @@ int do_redirect_basic(const void *cfg, __unused const char *pin_root_path)
 		pr_warn("Failed to xdp_redirect_basic__open: %s\n", strerror(errno));
 		ret = EXIT_FAIL_BPF;
 		goto end;
+	}
+
+	if (macaddr_is_null(&src_mac)) {
+		ret = get_mac_addr(opt->iface_out.ifindex, &src_mac);
+		if (ret < 0) {
+			pr_warn("Failed to get MAC address of interface %s: %s\n",
+				opt->iface_out.ifname, strerror(-ret));
+			ret = EXIT_FAIL;
+			goto end_destroy;
+		}
+	}
+
+	memcpy(skel->rodata->src_mac, src_mac.addr, ETH_ALEN);
+	if (!macaddr_is_null(&opt->dst_mac)) {
+		memcpy(skel->rodata->dst_mac, opt->dst_mac.addr, ETH_ALEN);
+		skel->rodata->rewrite_dst_mac = true;
 	}
 
 	ret = sample_init_pre_load(skel, opt->iface_in.ifname);

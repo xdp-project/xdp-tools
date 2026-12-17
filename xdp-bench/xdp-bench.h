@@ -47,6 +47,8 @@ struct redirect_opts {
 	__u32 interval;
 	enum xdp_attach_mode mode;
 	enum basic_load_mode load_mode;
+	struct mac_addr src_mac;
+	struct mac_addr dst_mac;
 	struct iface iface_in;
 	struct iface iface_out;
 };

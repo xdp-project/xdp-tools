@@ -325,6 +325,14 @@ default, and loading the redirect program in skb manner is neither performant,
 nor recommended. However, this option is useful if the interface driver lacks
 native XDP support, or when simply testing the tool.
 
+** -M, --src-mac <MAC ADDR>
+Set the source MAC address of redirected packets. The default is the MAC address
+of the output interface.
+
+** --dst-mac <MAC ADDR>
+Set the destination MAC address of redirected packets. The default is the source
+MAC address of the incoming packet.
+
 ** -v, --verbose
 Enable verbose logging. Supply twice to enable verbose logging from the
 underlying =libxdp= and =libbpf= libraries.
