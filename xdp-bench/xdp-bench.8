@@ -334,6 +334,14 @@ Selects the XDP program mode (native or skb). Note that native XDP mode is the
 default, and loading the redirect program in skb manner is neither performant,
 nor recommended. However, this option is useful if the interface driver lacks
 native XDP support, or when simply testing the tool.
+.SS "-M, --src-mac <MAC ADDR>"
+.PP
+Set the source MAC address of redirected packets. The default is the MAC address
+of the output interface.
+.SS "--dst-mac <MAC ADDR>"
+.PP
+Set the destination MAC address of redirected packets. The default is the source
+MAC address of the incoming packet.
 .SS "-v, --verbose"
 .PP
 Enable verbose logging. Supply twice to enable verbose logging from the

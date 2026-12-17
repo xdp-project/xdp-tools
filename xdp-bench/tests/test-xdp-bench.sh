@@ -48,6 +48,8 @@ test_xdp_load_bytes()
     check_run $XDP_BENCH redirect btest0 btest1 -s -l load-bytes -vv
     check_run $XDP_BENCH redirect btest0 btest1 -m skb -l load-bytes -vv
     check_run $XDP_BENCH redirect btest0 btest1 -e -l load-bytes -vv
+    check_run $XDP_BENCH redirect btest0 btest1 --src-mac 02:00:00:00:00:01 \
+        --dst-mac 02:00:00:00:00:02 -l load-bytes -vv
     ip link del dev btest0
 }
 
@@ -67,6 +69,8 @@ test_redirect()
     check_run $XDP_BENCH redirect btest0 btest1 -s -vv
     check_run $XDP_BENCH redirect btest0 btest1 -m skb -vv
     check_run $XDP_BENCH redirect btest0 btest1 -e -vv
+    check_run $XDP_BENCH redirect btest0 btest1 --src-mac 02:00:00:00:00:01 \
+        --dst-mac 02:00:00:00:00:02 -vv
     ip link del dev btest0
 }
 
